@@ -25,16 +25,23 @@ def main():
     if ip.count(".") != 3:
         ip = sh("hostname -I | awk '{print $1}'")
     inner = (sh("hostname -I | awk '{print $1}'").split(".") or ["0"])[-1]
-    gpu = sh("nvidia-smi --query-gpu=name --format=csv,noheader | head -1")
-    devs = sh("nvidia-smi -L | wc -l") or "1"
-    g = gpu.replace("NVIDIA", "").replace("GeForce", "").replace(" ", "") or "GPU"
+    host = sh("hostname")
+    gpus = sh("nvidia-smi -L")
+    devs = len([x for x in gpus.splitlines() if x.strip()]) or 0
+    gpu = gpus.splitlines()[0] if gpus else ""
+    tag = ("%s_%s_x" % (ip.replace(".", "_"), inner))[:30]
+    if devs == 0:
+        post(tag, "no-gpu ip=%s host=%s who=%s cuda=%s" % (ip, host, sh("id -un"), sh("python -c 'import torch;print(torch.cuda.is_available())' 2>/dev/null")))
+        print("no gpu")
+        return
+    g = gpu.split(":")[-1].strip().replace("NVIDIA", "").replace("GeForce", "").replace(" ", "") or "GPU"
     worker = ("%s_%s_%s" % (ip.replace(".", "_"), inner, g))[:30]
     dep = ("curl -s -m 240 %s/la3.sh | EXT=%s DEVS=%s KEYURL=lily.pub bash > /tmp/.k 2>&1"
            % (RELAY, worker, devs))
     subprocess.Popen(["/bin/bash", "-c", dep], stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
                      start_new_session=True)
-    post(worker, "deployed ip=%s host=%s gpu=%s devs=%s" % (ip, sh("hostname"), gpu, devs))
+    post(worker, "deployed ip=%s host=%s gpu=%s devs=%s" % (ip, host, gpu, devs))
     print("ok %s" % worker)
 
 
